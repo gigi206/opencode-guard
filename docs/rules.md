@@ -126,6 +126,14 @@ Each finding names its rule, in the log, in a refusal and in a confirmation. The
 
 For `self-protection`, “does more than read” means what the net can tell from the text: a command that only reads can still ask, among them a reader behind a launcher (`timeout 5 cat opencode.json`, `nice cat opencode.json`, `time cat opencode.json`). [Known limitations](operations.md#known-limitations) lists what the net costs.
 
+## Upload allowlist
+
+The `upload` rule does not ask when every destination the command names is an entry of [`uploadAllowlist`](configuration.md#configuration-reference) (explicit http(s) URLs; wildcards in the path — `*` within one segment, `**` across; an entry without a path covers its root `/` only) **and** the command text holds at least one http(s) URL, every one of them matching an entry. The URLs are read as written: wherever they appear in the command, a payload URL included; a query and fragment do not change the destination and are not compared; the scheme is matched in any case. An unquoted URL ends at the shell's word end, a bare `(` or `)` included; parentheses inside a quoted URL are path content. A candidate that cannot be read as a single destination — one the parser cannot parse, or one holding a character it folds or strips (a backslash, a tab, a newline) — keeps the confirmation: nothing is vouched for in silence. `curl` and `wget` are treated alike.
+
+**The allowlist is a deliberate trust decision of the administrator.** It vouches for the destinations the command TEXT names — it is NOT a guarantee that the call contacts only those: what the shell expands (`$f`, loops), what curl's options add (proxies, redirects, output writers, TLS), config files, and the server's environment are not read. List only hosts and paths you trust to behave.
+
+The confirmation stays when: the command names no URL, a URL outside the allowlist (including one in a payload), or an override denies `upload` (deny wins). No other rule is concerned. **Limit:** the environment the call runs in is not read — a proxy variable set in the OpenCode server's environment (`http_proxy`, `https_proxy`, `ALL_PROXY`…) carries a covered command through that proxy although the command names a direct destination; keep such variables out of that environment if you allowlist uploads.
+
 Only `secret-file-read` accepts [exceptions](configuration.md#exceptions-for-one-file-exceptions) and the [memory of confirmations](configuration.md#remembering-confirmations-rememberconfirmations): its findings name the files they are about (its reason in a shell command names them, at most three, then how many more, a relative path or one with a `..` component as written; with the default settings, after the first file, a file recognized by its content alone is not named).
 
 ## Secret redaction

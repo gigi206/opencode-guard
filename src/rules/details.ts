@@ -283,7 +283,7 @@ export const RULE_DETAILS: ReadonlyMap<string, RuleDetail> = new Map<string, Rul
       "inline interpreter code making network requests",
     ),
   ],
-  ["upload", detail("An HTTP upload; it asks because data leaves the machine.", "data upload over HTTP")],
+  ["upload", detail("An HTTP upload; it asks because data leaves the machine, unless every http(s) URL the command text holds is listed in uploadAllowlist — a trust decision of the administrator about the destination, not a guarantee about the call's other effects.", "data upload over HTTP")],
   ["gh-upload", detail("A GitHub CLI upload or API call; it asks because data leaves the machine or the call changes a remote repository.", "GitHub CLI upload or API call")],
   ["remote", detail("A connection or transfer to a remote host (ssh, scp, nc…); it asks because the command reaches another machine.", "connection or transfer to a remote host")],
   [

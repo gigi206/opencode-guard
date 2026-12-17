@@ -7,3 +7,4 @@ node_modules/
 
 # Local tool settings, specific to the machine.
 .claude/settings.local.json
+/.idea/

@@ -10,6 +10,7 @@ import type { Scope } from "../config.ts"
 import type { ScopeResolver } from "../scopes.ts"
 import { RULE_DETAILS } from "../rules/details.ts"
 import { bySetting, TARGETED_RULES, withoutWaivers, type ActiveRules } from "../rules/features.ts"
+import type { UploadTarget } from "../rules/upload-allowlist.ts"
 import { INTERNAL_ERROR_RULE, mostSevere, type CustomRule, type Waiver } from "../rules/types.ts"
 import type { Redactor } from "../secrets/redact.ts"
 import type { GuardContext, Logger, PermissionEvaluation, ToolBeforeEvent } from "../types.ts"
@@ -54,6 +55,8 @@ export interface GateDeps {
   readonly directoriesOf?: typeof shellDirectories
   /** Rule policy, switches and `ruleOverrides` (`evaluate` sub-commands); absent = all active. */
   readonly active?: ActiveRules
+  /** Compiled `uploadAllowlist`: destinations the `upload` rule does not ask about (`evaluate` sub-commands); absent = as before. */
+  readonly uploadAllowlist?: readonly UploadTarget[]
   /** `scripts` switch: `false` = no tracking or reading of scripts written then executed. */
   readonly trackScripts?: boolean
   /** Settings of each call (agent and project sections); absent: `active` and `trackScripts` for every call. */
@@ -754,6 +757,7 @@ export async function registerGate(ctx: GuardContext, deps: GateDeps): Promise<v
           protectedDirs: deps.protectedDirs,
           ...(deps.pluginDirs ? { pluginDirs: deps.pluginDirs } : {}),
           ...(deps.serviceDirs ? { serviceDirs: deps.serviceDirs } : {}),
+          ...(deps.uploadAllowlist?.length ? { uploadAllowlist: deps.uploadAllowlist } : {}),
           active,
           ...(unwaived ? {} : { remembered: memory }),
           waived,

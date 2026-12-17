@@ -3,6 +3,7 @@ import { containsEncodedPlaceholder, PLACEHOLDER_RE, PLACEHOLDER_SHOWN, type Red
 import { decodeUnicodeEscapes, NETWORK_FUNCTION, OWN_HTTP_CALLS, PYTHON_HTTP_CALL, UNPARSED_QUOTING } from "./code-network.ts"
 import { entrusted, hardened, overrideOf, ruleEnabled, waivable, waiverOf, withoutLowered, type ActiveRules } from "./features.ts"
 import { OPAQUE_RULES } from "./opaque.ts"
+import { uploadCovered, uploadFindingReason, type UploadTarget } from "./upload-allowlist.ts"
 import {
   completesProtectedPath,
   credentialFile,
@@ -37,6 +38,11 @@ export interface ShellRuleContext extends WritePathContext, CredentialContext, W
    * `shellFinding`; absent = all, unchanged.
    */
   readonly active?: ActiveRules
+  /**
+   * Compiled `uploadAllowlist` entries: the `upload` rule does not ask when every upload target the
+   * command names is a literal URL among them (`uploadCovered`); absent or empty = as before.
+   */
+  readonly uploadAllowlist?: readonly UploadTarget[]
   /** Content of an executed script (`scriptFinding`): the placeholder rule (write) does not apply to an execution. */
   readonly executedScript?: boolean
   /**
@@ -3597,6 +3603,14 @@ const OPENCODE_ASK_RULES: readonly RegexRule[] = (
 const NAMED_LOCATION_REASON = "command that names OpenCode's configuration or the guard plugin and does more than read: it may write there in a form the plugin does not recognize (self-protection)"
 const NAMED_WORDS_LIMIT_REASON = "command with too many paths to compare with OpenCode's configuration and the guard plugin: the plugin's limit on named paths was reached, so it could not be checked: confirmation required (self-protection)"
 
+/**
+ * The `upload` rule's recognition. Glued values (`-dsecret`) and upload letters inside short clusters
+ * (`-sTfile`, `-sXPOST`) count as uploads too. The invariant: over-recognition costs one confirmation,
+ * under-recognition is a blind spot.
+ */
+const UPLOAD_CURL = /curl\b[^;&|]*(?:\s-[#A-Za-z0-9]*(?:[dFT](?:\b|\S)|X\s*(?:POST|PUT|PATCH|DELETE)\b)|\s--data(?:-\w+)?\b|\s--form\b|\s--upload-file\b|\s--json\b|\s--request\s+(?:POST|PUT|PATCH|DELETE)\b)/
+const UPLOAD_WGET = /wget\s[^;&|]*--(?:post-data|post-file|method|body-data|body-file)\b/
+
 const ASK_RULES: readonly RegexRule[] = [
   // First: on equal terms, a command of the plugin's command line shows this rule.
   {
@@ -3730,10 +3744,13 @@ const ASK_RULES: readonly RegexRule[] = [
     id: "upload",
     verdict: "ask",
     reason: "data upload over HTTP",
-    test: (command) =>
-      /curl\b[^;&|]*(?:\s-d\b|\s--data(?:-\w+)?\b|\s-F\b|\s--form\b|\s-T\b|\s--upload-file\b|\s--json\b|\s-X\s*(?:POST|PUT|PATCH|DELETE)\b|\s--request\s+(?:POST|PUT|PATCH|DELETE)\b)/.test(
-        command,
-      ) || /wget\s[^;&|]*--(?:post-data|post-file|method|body-data|body-file)\b/.test(command),
+    // The log line and the confirmation name the destinations (best effort, from the command text).
+    detail: (command) => ({ reason: uploadFindingReason(command) }),
+    test: (command, ctx) =>
+      (UPLOAD_CURL.test(command) || UPLOAD_WGET.test(command)) &&
+      // A denial set for this rule stays a denial: the allowlist lifts a confirmation, never a
+      // refusal — where `upload` is denied, the coverage is not consulted at all.
+      (ctx.active?.overrides?.get("upload") === "deny" || !uploadCovered(command, ctx.uploadAllowlist)),
   },
   {
     id: "remote",

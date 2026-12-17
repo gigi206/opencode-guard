@@ -136,6 +136,7 @@ All options live under `options` in the plugin entry.
 | `askAs` | `"ask"` | `"deny"` turns every confirmation into a refusal (unattended mode). |
 | `thresholds` | see docs | `denyNoul`, `askNoul`, `askExfiltration`, `denyRisk`, `askRisk`, `minConfidence`. |
 | `rules` | `[]` | Extra local rules: `{ "id", "pattern", "flags"?, "verdict": "deny" \| "ask", "reason", "tools"? }`; also read at the top level of the global `guard.json` (`guard rules add`). |
+| `uploadAllowlist` | `[]` | HTTP upload destinations the `upload` rule does not ask about: http/https URLs whose path may hold `*` (one segment) and `**` (any depth). A deliberate trust decision: it checks the literal http(s) URLs the command text holds — nothing else — so list only hosts and paths you trust (details: [Configuration](docs/configuration.md)). No other rule is concerned. Limit: proxy variables in the OpenCode server's environment are not read — a covered command still travels through a proxy set there. Each entry counts only if your global or system configuration lists it too, or in a trusted project. |
 | `outputCheck` | on | Also ask the decision model for a secret written in plain words in tool outputs, and mask it. |
 | `promptCheck` | on | Also ask the decision model for a secret typed in plain words in the prompt, in any language, and mask it. |
 | `dangerousCommands`, `sensitiveFiles`, `decisionModel`, `scripts`, `redactOutputs`, `redactPrompt`, `redactWire` | `true` | Turn a feature on or off; `false` must also be in your global configuration, or in a `projects` section of it. |

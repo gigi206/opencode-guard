@@ -305,6 +305,7 @@ export async function setupGuard(
       log,
       unprotected,
       active: config.policy,
+      uploadAllowlist: config.uploadAllowlist,
       trackScripts: config.features.scripts,
       scopes,
       readContent: true,

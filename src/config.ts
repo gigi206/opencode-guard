@@ -5,6 +5,7 @@ import { FORMAT_SUMMARIES, MIN_KNOWN_SECRET, type SecretPattern } from "./secret
 import { DENY_ONLY_RULES, OFF_BY_DEFAULT_RULES, RULE_FEATURES, TARGETED_RULES, UNSEEN_CONTENT_RULES, USER_ONLY_RULES, entrusted, overridden, ruleEnabled, rulePolicy, type ActiveRules, type RuleOverride } from "./rules/features.ts"
 import { hasParentComponent } from "./rules/sensitive-paths.ts"
 import { INTERNAL_ERROR_RULE, type CustomRule, type Finding } from "./rules/types.ts"
+import { compileUploadTargets, parseUploadEntry, type UploadTarget } from "./rules/upload-allowlist.ts"
 
 /**
  * Per-feature switches (boolean plugin options, `true` by default). Always active: the
@@ -70,6 +71,12 @@ export interface GuardConfig {
    */
   readonly disabledPatterns: readonly string[]
   readonly allowlist: readonly string[]
+  /**
+   * `uploadAllowlist` option: compiled entries of the HTTP upload destinations the `upload` rule
+   * does not ask about (a relaxation, each entry counted only like an `allowlist` one); empty by
+   * default, so every upload keeps its confirmation.
+   */
+  readonly uploadAllowlist: readonly UploadTarget[]
   readonly rules: readonly CustomRule[]
   /** Primary agent with no checks and no redaction (chosen by the user, e.g. Shift+Tab); absent = disabled. */
   readonly unprotectedAgent?: string
@@ -541,6 +548,28 @@ function allowlistOption(value: unknown, warnings: string[]): string[] {
   return value.filter((item): item is string => typeof item === "string").map((item) => item.trim()).filter(Boolean)
 }
 
+/**
+ * `uploadAllowlist`: HTTP upload destinations the `upload` rule does not ask about, as URLs whose
+ * path may hold wildcards (`parseUploadEntry`). Same reading as `allowlist`; an invalid entry is
+ * reported (index and reason, never the entry) and ignored.
+ */
+function uploadAllowlistOption(value: unknown, warnings: string[]): string[] {
+  if (value === undefined) return []
+  if (!Array.isArray(value)) {
+    warnings.push("uploadAllowlist must be an array of URLs, ignored")
+    return []
+  }
+  const kept: string[] = []
+  value.forEach((item, index) => {
+    const name = `uploadAllowlist[${index}]`
+    if (typeof item !== "string") return warnings.push(`${name} ignored (string expected, got ${item === null ? "null" : typeof item})`)
+    const parsed = parseUploadEntry(item)
+    if (!parsed.ok) warnings.push(`${name} ignored: ${parsed.reason}`)
+    else kept.push(parsed.target.source)
+  })
+  return kept
+}
+
 export const OPTION_KEYS = [
   "askAs",
   "decision",
@@ -560,6 +589,7 @@ export const OPTION_KEYS = [
   "secretPatterns",
   "redactionOff",
   "allowlist",
+  "uploadAllowlist",
   "rules",
   "unprotectedAgent",
   "unprotectedExcept",
@@ -1074,7 +1104,7 @@ function heldOptions(declarations: readonly PluginDeclaration[] | string, failed
  * entries of `ruleOverrides` and `thresholds` add up, and what the project may not choose stays the global side's. A value
  * equal to the global side's changes nothing: without a project, the options are returned as they came. With a `decision`
  * on the global side, a threshold or `maxStateChars` it leaves out is compared with its default: that default is what its
- * model is judged by. Relaxations with a check of their own (`profile`, `localAsks`, `selfProtectionByModel`, switches, `exceptions`, `allowlist`, `redactionOff`,
+ * model is judged by. Relaxations with a check of their own (`profile`, `localAsks`, `selfProtectionByModel`, switches, `exceptions`, `allowlist`, `uploadAllowlist`, `redactionOff`,
  * `unprotectedAgent`, `rememberConfirmations`, the checks' settings) are refused by it, with one warning.
  */
 function laidOverHeld(given: Options, { resolved: held, written }: { readonly resolved: Options; readonly written: Options }, globalFiles: readonly GuardFile[], trusted: () => boolean, warnings: string[]): Options {
@@ -1335,6 +1365,18 @@ export function parseConfig(
     const dropped = requestedAllowlist.length - allowlist.length
     warnings.push(`allowlist: ${dropped} ${dropped === 1 ? "entry" : "entries"} ignored: ${refusal(() => false)}`)
   }
+  // Upload destinations the `upload` rule does not ask about: a relaxation like the others (it lifts a confirmation),
+  // each entry counted only when a global or system declaration lists it too, or in a project trusted at startup.
+  // Comparison is between entries as written: a spelling difference fails closed here, before matching.
+  const requestedUploads = uploadAllowlistOption(options.uploadAllowlist, warnings)
+  const keptUploads = requestedUploads.filter(
+    (item) => trusted() || !refusal((declaration) => uploadAllowlistOption(declaration.uploadAllowlist, []).includes(item)),
+  )
+  if (keptUploads.length < requestedUploads.length) {
+    const dropped = requestedUploads.length - keptUploads.length
+    warnings.push(`uploadAllowlist: ${dropped} ${dropped === 1 ? "entry" : "entries"} ignored: ${refusal(() => false)}`)
+  }
+  const uploadAllowlist = compileUploadTargets(keptUploads)
   const modelUndeclared = decision ? undeclaredModel(loaded(), { decision, maxStateChars, thresholds, secretPatterns, disabledPatterns }) : "no decision model"
   const layers = inputs && scopeLayers(options, { rules, overrides: new Map(overrides), exceptions, remember, profile, refusal, declarations: loaded(), modelUndeclared }, inputs, warnings)
   const version = layers && (inputs!.files.length > 0 || layers.keyed) ? resolveVersion(layers, inputs!.files) : undefined
@@ -1464,6 +1506,7 @@ export function parseConfig(
       secretPatterns,
       disabledPatterns,
       allowlist,
+      uploadAllowlist,
       rules,
       ...(unprotectedAgent === undefined ? {} : { unprotectedAgent }),
       ...(unprotectedExcept.length ? { unprotectedExcept } : {}),

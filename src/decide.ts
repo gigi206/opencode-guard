@@ -329,6 +329,7 @@ export function createDecider(deps: DeciderDeps) {
       protectedDirs: deps.protectedDirs,
       ...(deps.pluginDirs ? { pluginDirs: deps.pluginDirs } : {}),
       ...(deps.serviceDirs ? { serviceDirs: deps.serviceDirs } : {}),
+      ...(config.uploadAllowlist.length ? { uploadAllowlist: config.uploadAllowlist } : {}),
       active: call.fromCode ? withoutWaivers(policy) : policy,
       // Tool check that throws (`rules/tools.ts`, ask for it alone): cause to the log.
       report,
